@@ -140,4 +140,72 @@ class ScheduleApp:
             
             self.refresh_table_display()
             messagebox.showinfo("Успех", "✅ Занятие удалено!")
+    def edit_selected_lesson(self):
+        selected_item = self.schedule_tree.selection()
+        if not selected_item or len(selected_item) > 1:
+            messagebox.showwarning("Предупреждение", "❌ Выберите одно занятие для редактирования!")
+            return
+        
+        item = selected_item[0]
+        values = self.schedule_tree.item(item, 'values')
+        index = self.schedule_tree.index(item)
+        
+        self.clear_entries()
+        self.name_entry.insert(0, values[0])
+        self.day_var.set(values[1])
+        self.start_time_entry.insert(0, values[2])
+        self.end_time_entry.insert(0, values[3])
+        self.room_entry.insert(0, values[4])
+        
+        self.schedule_tree.delete(item)
+        if 0 <= index < len(self.schedule_data):
+            self.schedule_data.pop(index)
+        
+        messagebox.showinfo("Редактирование", "✏️ Отредактируйте данные и нажмите 'Добавить'")
+    
+    def refresh_table_display(self):
+        for item in self.schedule_tree.get_children():
+            self.schedule_tree.delete(item)
+        
+        for i, lesson_data in enumerate(self.schedule_data):
+            tags = ('evenrow',) if i % 2 == 0 else ('oddrow',)
+            self.schedule_tree.insert("", tk.END, values=lesson_data, tags=tags)
+    
+    def setup_styles(self):
+        style = ttk.Style()
+        style.theme_use('clam')
+        
+        style.configure('Card.TFrame', background='#ffffff', relief='solid', borderwidth=1)
+        style.configure('Card.TLabelframe', background='#ffffff', relief='solid', borderwidth=1)
+        style.configure('Card.TLabelframe.Label', background='#ffffff', font=('Arial', 10, 'bold'))
+        
+        style.configure('Title.TLabel', background='#ffffff')
+        style.configure('Bold.TLabel', background='#ffffff', font=('Arial', 9, 'bold'))
+        
+        style.configure('Accent.TButton', 
+                       background='#27ae60', 
+                       foreground='white',
+                       font=('Arial', 9, 'bold'),
+                       padding=(10, 5))
+        
+        style.configure('Secondary.TButton', 
+                       background='#3498db', 
+                       foreground='white',
+                       font=('Arial', 9),
+                       padding=(8, 5))
+        
+        style.configure('Danger.TButton', 
+                       background='#e74c3c', 
+                       foreground='white',
+                       font=('Arial', 9),
+                       padding=(8, 5))
+        
+        style.map('Accent.TButton',
+                 background=[('active', '#219653')])
+        
+        style.map('Secondary.TButton',
+                 background=[('active', '#2980b9')])
+        
+        style.map('Danger.TButton',
+                 background=[('active', '#c0392b')])        
         
