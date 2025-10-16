@@ -113,5 +113,31 @@ class ScheduleApp:
         self.name_entry.focus()
 
 
-
+    def create_context_menu(self):
+        self.context_menu = tk.Menu(self.root, tearoff=0)
+        self.context_menu.add_command(label="Удалить занятие", command=self.delete_selected_lesson)
+        self.context_menu.add_command(label="Редактировать занятие", command=self.edit_selected_lesson)
+        self.schedule_tree.bind("<Button-3>", self.show_context_menu)
+    
+    def show_context_menu(self, event):
+        item = self.schedule_tree.identify_row(event.y)
+        if item:
+            self.schedule_tree.selection_set(item)
+            self.context_menu.post(event.x_root, event.y_root)
+    
+    def delete_selected_lesson(self):
+        selected_item = self.schedule_tree.selection()
+        if not selected_item:
+            messagebox.showwarning("Предупреждение", "❌ Выберите занятие для удаления!")
+            return
+        
+        if messagebox.askyesno("Подтверждение", "🗑️ Вы уверены, что хотите удалить выбранное занятие?"):
+            for item in selected_item:
+                index = self.schedule_tree.index(item)
+                if 0 <= index < len(self.schedule_data):
+                    self.schedule_data.pop(index)
+                self.schedule_tree.delete(item)
+            
+            self.refresh_table_display()
+            messagebox.showinfo("Успех", "✅ Занятие удалено!")
         
