@@ -1,13 +1,34 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
+import json
+import os
+import sys
+from datetime import datetime
+
+def resource_path(relative_path):
+    try:
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
+    return os.path.join(base_path, relative_path)
 
 class ScheduleApp:
     def __init__(self, root):
         self.root = root
         self.root.title("Расписание занятий")
         self.root.geometry("900x650")
-        self.root.configure(bg='#f0f8ff')
         
+        try:
+            icon_path = resource_path("icons8-spreadsheet-48.ico")
+            self.root.iconbitmap(icon_path)
+        except:
+            try:
+                icon_path = resource_path("icon.ico")
+                self.root.iconbitmap(icon_path)
+            except:
+                pass
+        
+        self.root.configure(bg='#f0f8ff')
         self.setup_styles()
         
         main_frame = ttk.Frame(root, padding="15", style='Card.TFrame')
@@ -111,8 +132,7 @@ class ScheduleApp:
         table_frame.rowconfigure(0, weight=1)
         
         self.name_entry.focus()
-
-
+    
     def create_context_menu(self):
         self.context_menu = tk.Menu(self.root, tearoff=0)
         self.context_menu.add_command(label="Удалить занятие", command=self.delete_selected_lesson)
@@ -140,6 +160,7 @@ class ScheduleApp:
             
             self.refresh_table_display()
             messagebox.showinfo("Успех", "✅ Занятие удалено!")
+    
     def edit_selected_lesson(self):
         selected_item = self.schedule_tree.selection()
         if not selected_item or len(selected_item) > 1:
@@ -207,5 +228,166 @@ class ScheduleApp:
                  background=[('active', '#2980b9')])
         
         style.map('Danger.TButton',
-                 background=[('active', '#c0392b')])        
+                 background=[('active', '#c0392b')])
+    
+    def add_lesson(self):
+        name = self.name_entry.get().strip()
+        day = self.day_var.get().strip()
+        start_time = self.start_time_entry.get().strip()
+        end_time = self.end_time_entry.get().strip()
+        room = self.room_entry.get().strip()
         
+        if not name or not day or not start_time or not end_time or not room:
+            messagebox.showerror("Ошибка", "❌ Все поля должны быть заполнены!")
+            return
+        
+        if not self.is_valid_time(start_time) or not self.is_valid_time(end_time):
+            messagebox.showerror("Ошибка", "❌ Неверный формат времени!\nИспользуйте формат ЧЧ:ММ")
+            return
+        
+        lesson_data = (name, day, start_time, end_time, room)
+        self.schedule_data.append(lesson_data)
+        
+        tags = ('evenrow',) if len(self.schedule_tree.get_children()) % 2 == 0 else ('oddrow',)
+        self.schedule_tree.insert("", tk.END, values=lesson_data, tags=tags)
+        
+        self.schedule_tree.tag_configure('evenrow', background='#f8f9fa')
+        self.schedule_tree.tag_configure('oddrow', background='#ffffff')
+        
+        self.clear_entries()
+        
+        messagebox.showinfo("Успех", "✅ Занятие добавлено в расписание!")
+    
+    def is_valid_time(self, time_str):
+        try:
+            if ':' in time_str:
+                hours, minutes = time_str.split(':')
+                return 0 <= int(hours) <= 23 and 0 <= int(minutes) <= 59
+            return False
+        except:
+            return False
+    
+    def check_conflicts(self):
+        if not self.schedule_data:
+            messagebox.showinfo("Проверка", "📝 Расписание пусто!")
+            return
+        
+        conflicts = []
+        
+        for i in range(len(self.schedule_data)):
+            for j in range(i + 1, len(self.schedule_data)):
+                lesson1 = self.schedule_data[i]
+                lesson2 = self.schedule_data[j]
+                
+                if lesson1[1] == lesson2[1] and lesson1[4] == lesson2[4]:
+                    conflicts.append(f"⚡ Конфликт: {lesson1[0]} и {lesson2[0]} в {lesson1[1]}, аудитория {lesson1[4]}")
+        
+        if conflicts:
+            conflict_text = "\n\n".join(conflicts)
+            messagebox.showwarning("Обнаружены пересечения", 
+                                 f"🚨 Найдены пересечения:\n\n{conflict_text}")
+        else:
+            messagebox.showinfo("Проверка завершена", "✅ Пересечений не обнаружено!")
+    
+    def save_schedule(self):
+        if not self.schedule_data:
+            messagebox.showerror("Ошибка", "❌ Нет данных для сохранения!")
+            return
+        
+        file_path = filedialog.asksaveasfilename(
+            defaultextension=".json",
+            filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
+            title="Сохранить расписание как..."
+        )
+        
+        if not file_path:
+            return
+        
+        try:
+            schedule_to_save = {
+                "metadata": {
+                    "saved_at": datetime.now().isoformat(),
+                    "total_lessons": len(self.schedule_data),
+                    "version": "1.0"
+                },
+                "schedule": [
+                    {
+                        "name": lesson[0],
+                        "day": lesson[1],
+                        "start_time": lesson[2],
+                        "end_time": lesson[3],
+                        "room": lesson[4]
+                    }
+                    for lesson in self.schedule_data
+                ]
+            }
+            
+            with open(file_path, 'w', encoding='utf-8') as f:
+                json.dump(schedule_to_save, f, ensure_ascii=False, indent=2)
+            
+            messagebox.showinfo("Успех", f"💾 Расписание сохранено!\n\nФайл: {os.path.basename(file_path)}\nЗанятий: {len(self.schedule_data)}")
+            
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"❌ Не удалось сохранить файл:\n{str(e)}")
+    
+    def load_schedule(self):
+        file_path = filedialog.askopenfilename(
+            filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
+            title="Выберите файл расписания"
+        )
+        
+        if not file_path:
+            return
+        
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            if "schedule" not in data:
+                messagebox.showerror("Ошибка", "❌ Неверный формат файла расписания!")
+                return
+            
+            self.schedule_data.clear()
+            for item in self.schedule_tree.get_children():
+                self.schedule_tree.delete(item)
+            
+            for lesson in data["schedule"]:
+                lesson_data = (
+                    lesson.get("name", ""),
+                    lesson.get("day", ""),
+                    lesson.get("start_time", ""),
+                    lesson.get("end_time", ""),
+                    lesson.get("room", "")
+                )
+                self.schedule_data.append(lesson_data)
+            
+            self.refresh_table_display()
+            
+            metadata = data.get("metadata", {})
+            total_lessons = len(self.schedule_data)
+            saved_at = metadata.get("saved_at", "неизвестно")
+            
+            messagebox.showinfo("Успех", 
+                              f"📂 Расписание загружено!\n\n"
+                              f"Файл: {os.path.basename(file_path)}\n"
+                              f"Занятий: {total_lessons}\n"
+                              f"Сохранено: {saved_at[:10]}")
+            
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"❌ Не удалось загрузить файл:\n{str(e)}")
+    
+    def clear_entries(self):
+        self.name_entry.delete(0, tk.END)
+        self.day_combo.set('')
+        self.start_time_entry.delete(0, tk.END)
+        self.end_time_entry.delete(0, tk.END)
+        self.room_entry.delete(0, tk.END)
+        self.name_entry.focus()
+
+def main():
+    root = tk.Tk()
+    app = ScheduleApp(root)
+    root.mainloop()
+
+if __name__ == "__main__":
+    main()
